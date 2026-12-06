@@ -919,20 +919,12 @@ footer .wrap { min-height: 92px; padding-block: 26px; border-top: 1px solid var(
       return o;
     }).filter(function (o) { return !o.link || !jobs.some(function (j) { return j.link === o.link; }); });
     if (!fresh.length) { toast("That job is already in your list."); return; }
-    // Ask inside the page, not with window.confirm: browsers can silently skip native dialogs
-    // (a background tab, "don't allow more dialogs", in-app browsers), which made links do nothing.
-    var names = fresh.map(function (o) { return "<li>" + esc(o.company) + (o.title ? ", " + esc(o.title) : "") + "</li>"; }).join("");
-    var who = session ? " to " + esc(session.user.email) : "";
-    openModal('<div class="modal-h"><h2>Add ' + (fresh.length === 1 ? "this job" : "these " + fresh.length + " jobs") + who + '?</h2><button type="button" class="x" data-close="1" aria-label="Close">\u2715</button></div>' +
-      '<div class="modal-b"><ul>' + names + '</ul><div class="actions"><button type="button" class="primary" id="addLinkYes">Add ' + (fresh.length === 1 ? "job" : "jobs") + '</button><button type="button" data-close="1">Cancel</button></div></div>');
-    $("#addLinkYes").addEventListener("click", function () {
-      var keep = fresh.filter(function (o) { return !o.link || !jobs.some(function (j) { return j.link === o.link; }); });
-      closeModal();
-      jobs = keep.concat(jobs); ui.skippedWelcome = true; save();
-      go("#jobs"); render();
-      toast("Added " + keep.length + (keep.length === 1 ? " job." : " jobs."));
-    });
-    setTimeout(function () { var y = $("#addLinkYes"); if (y) y.focus(); }, 30);
+    var names = fresh.map(function (o) { return "\u2022 " + o.company + (o.title ? ", " + o.title : ""); }).join("\n");
+    var who = session ? " to " + session.user.email : "";
+    if (!window.confirm("Add " + (fresh.length === 1 ? "this job" : "these " + fresh.length + " jobs") + who + "?\n\n" + names)) return;
+    jobs = fresh.concat(jobs); ui.skippedWelcome = true; save();
+    go("#jobs"); render();
+    toast("Added " + fresh.length + (fresh.length === 1 ? " job." : " jobs."));
   }
   function writeLocal() { try { localStorage.setItem(k(KEY), JSON.stringify(jobs)); localStorage.setItem(k(PROFILE_KEY), JSON.stringify(me)); } catch (e) {} }
 
