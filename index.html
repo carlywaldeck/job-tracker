@@ -994,7 +994,9 @@ footer .wrap { min-height: 92px; padding-block: 26px; border-top: 1px solid var(
     "Agile", "financial modeling", "market research", "supply chain", "optimization", "Jira", "PowerPoint", "stakeholder management", "storytelling", "time series", "Databricks", "Qualtrics",
     "PyTorch", "Scala", "Airflow", "Hadoop", "experimentation", "causal inference", "econometrics", "Power Platform",
     // Field knowledge that sports and research postings ask for in words rather than tools.
-    "baseball", "sports analytics", "scouting", "player development", "research", "data analysis", "presenting"];
+    "baseball", "sports analytics", "scouting", "player development", "research", "data analysis", "presenting",
+    // Business and consulting work, so consulting and business-analyst postings are read as fairly as data science ones.
+    "consulting", "AI tools", "requirements gathering", "process improvement"];
   // Other ways postings and resumes write the same skill.
   var ALIASES = {
     "SQL": ["PostgreSQL", "Postgres", "MySQL", "T-SQL", "SQL Server", "Spark SQL", "SparkSQL"], "Power BI": ["PowerBI", "Power-BI"], "Spark": ["PySpark", "Apache Spark"],
@@ -1005,9 +1007,14 @@ footer .wrap { min-height: 92px; padding-block: 26px; border-top: 1px solid var(
     "time series": ["time-series"], "optimization": ["optimisation"], "experimentation": ["experiments", "experiment design", "experimental design"], "causal inference": ["causal"], "Power Platform": ["Power Apps", "Power Automate", "PowerApps"],
     "baseball": ["MLB", "softball"], "sports analytics": ["sports data", "sports science", "player tracking", "TrackMan", "Statcast"], "scouting": ["scouts", "scouting reports"],
     "player development": ["player evaluation", "player acquisition", "player projections"], "research": ["researcher", "research projects", "empirical research", "quantitative research"],
-    "data analysis": ["data analytics", "analyzing data", "analyze data", "analysis of data"], "presenting": ["presentations", "presentation", "present findings", "presented"]
+    "data analysis": ["data analytics", "analyzing data", "analyze data", "analysis of data", "data analyses", "data and market analysis"],
+    "market research": ["market analysis", "market analyses"], "financial modeling": ["financial models", "financial modelling"],
+    "consulting": ["consultant", "consultants", "client-facing", "client engagements"],
+    "AI tools": ["AI tool", "generative AI", "GenAI", "gen AI", "ChatGPT", "Copilot", "LLM", "LLMs", "large language models", "AI agents", "AI technologies", "AI-generated", "AI-powered", "AI-assisted", "AI productivity tools"],
+    "requirements gathering": ["requirements docs", "requirements documents", "requirements documentation", "gather requirements", "gather business requirements", "gathering requirements", "business requirements", "user stories"],
+    "process improvement": ["business process", "business processes", "process design", "process mapping", "process maps", "process redesign", "workflow design", "process optimization"], "presenting": ["presentations", "presentation", "present findings", "presented"]
   };
-  var CASED = { "R": 1, "ML": 1, "Excel": 1 }; // names that only count in capitals ("you excel at" is not Excel)
+  var CASED = { "R": 1, "ML": 1, "Excel": 1, "LLM": 1, "LLMs": 1 }; // names that only count in capitals ("you excel at" is not Excel)
   var esc_rx = function (n) { return n.replace(/[.*+?^${}()|[\]\\\/]/g, "\\$&"); };
   var SKILL_RX = SKILLS.map(function (s) {
     if (s === "R") return { s: s, rx: [/(^|[\s,(/;])R(?=[\s,)/;.]|$)/g] };
@@ -1033,6 +1040,9 @@ footer .wrap { min-height: 92px; padding-block: 26px; border-top: 1px solid var(
     if (!me) return set;
     splitList(me.skills).forEach(function (s) { set[s.toLowerCase()] = 1; findSkills(s).forEach(function (k) { set[k.toLowerCase()] = 1; }); });
     findSkills(me.resumeText || "").forEach(function (s) { set[s.toLowerCase()] = 1; });
+    var f = myFields(), quant = false;
+    Object.keys(f).forEach(function (k) { set["degree:" + k.toLowerCase()] = 1; if (QUANT_FIELDS[k]) quant = true; });
+    if (quant) set["degree:related"] = 1;   // a quantitative degree counts as "a related field"
     return set;
   }
 
@@ -1306,11 +1316,13 @@ footer .wrap { min-height: 92px; padding-block: 26px; border-top: 1px solid var(
   // ---------- Reading a posting ----------
   // Splits a posting into sentences and tags each with its section: "req" (qualifications), "pref" (preferred / nice to have),
   // "duty" (about the role, what you'll do) or "other" (company story, pay, benefits, legal text).
-  var PREF_RX = /\b(preferred|nice[- ]to[- ]have|bonus|a plus|desired|ideally)\b/i;
+  var PREF_RX = /\b(preferred|nice[- ]to[- ]have|bonus|a plus|desired(?! (?:outcomes?|results?|state))|ideally)\b/i;
   var REQ_HEAD = /\b(require|qualification|must|about you|you have|you bring|you'?ll bring|ideal candidate|who you are|looking for|skills|experience)/i;
   var DUTY_HEAD = /\b(responsibilit|what you'?ll do|what you will do|in this role|you will|you'?ll|the role|about the (role|job|team|position)|team description|day[- ]to[- ]day|your impact|duties|overview)/i;
   var OTHER_HEAD = /\b(benefits|perks|compensation|salary|pay range|equal (employment )?opportunit|eeo|about (us|the company)|who we are|our company|why join|life at)\b/i;
   var OTHER_LINE = /equal opportunity|\$\s?\d|salar|benefits|sponsor|criminal|accommodation|discriminat|background check|drug-free|agencies/i;
+  // "Requirements" marks a qualification, except when it's the work itself ("gather business requirements", "requirements docs").
+  var REQ_WORD = /\b(required|must)\b|(?<!\b(?:business|user|technical|system|functional|client|gather|gathering|document|documenting|compliance|regulatory|project)\s)\brequirements\b(?!\s+(?:docs|documents|documentation|gathering))/i;
   function jdSections(text) {
     var segs = [];
     String(text || "").split(/\n/).forEach(function (line) {
@@ -1331,7 +1343,7 @@ footer .wrap { min-height: 92px; padding-block: 26px; border-top: 1px solid var(
       // An inline label ("Requirements: SQL, Python") sets the section for this sentence and the ones after it.
       var lab = g.s.match(/^([A-Za-z][^:]{2,40}):\s*\S/), lm = lab && kind(lab[1]);
       if (lm) mode = lm;
-      var here = mode === "other" || OTHER_LINE.test(g.s) ? "other" : PREF_RX.test(g.s) ? "pref" : /\b(required|requirements|must)\b/i.test(g.s) ? "req"
+      var here = mode === "other" || OTHER_LINE.test(g.s) ? "other" : PREF_RX.test(g.s) ? "pref" : REQ_WORD.test(g.s) ? "req"
         : /^(you will|you'?ll (?!have|bring|need)|in this role|responsibilities)/i.test(g.s) ? "duty" : mode;
       out.push({ s: g.s, mode: here });
     });
@@ -1340,12 +1352,53 @@ footer .wrap { min-height: 92px; padding-block: 26px; border-top: 1px solid var(
   // The posting minus pay, benefits and legal text, for the wording match.
   function coreText(text) { return jdSections(text).filter(function (g) { return g.mode !== "other"; }).map(function (g) { return g.s; }).join("\n"); }
 
+  // Fields of study. A posting's "degree in Statistics, Math or a related field" or "Business Analytics major preferred" is matched
+  // against the subjects of your own degrees (not minors or coursework), as one item you meet with any of them.
+  var FIELDS = [["Business Analytics", /business analytics|\bmsba\b/], ["Data Science", /data science/], ["Statistics", /statistic(?:s|al science)\b/],
+    ["Mathematics", /\b(?:applied )?math(?:ematics)?\b/], ["Economics", /\beconomics\b|\beconometrics\b/], ["Computer Science", /computer science|\bcs\b/],
+    ["Operations Research", /operations research/], ["Information Systems", /information systems|\bmis\b/], ["Finance", /\bfinance\b/], ["Accounting", /\baccounting\b/],
+    ["Business Administration", /business administration|\bbusiness\b(?! analytics| administration)/], ["Marketing", /\bmarketing\b/], ["Supply Chain", /supply chain/],
+    ["Engineering", /engineering/], ["Physics", /\bphysics\b/], ["Psychology", /psychology/]];
+  var QUANT_FIELDS = { "Business Analytics": 1, "Data Science": 1, "Statistics": 1, "Mathematics": 1, "Economics": 1, "Computer Science": 1, "Operations Research": 1, "Physics": 1, "Engineering": 1 };
+  var FIELD_CTX = /\bmajor|\bfield of study|\bfields? such as|\bdegree|\bbachelor|\bmaster|\bph\.?\s?d\b|\bb\.?s\.?\b|\bm\.?s\.?\b|\bstudents? (?:in|studying)\b|\bstudying\b/i;
+  function fieldHits(text) {
+    var low = String(text || "").toLowerCase();
+    return FIELDS.filter(function (f) { return f[1].test(low); }).map(function (f) { return f[0]; });
+  }
+  // The subjects of your degrees: lines that name a degree, minus minors and coursework.
+  function myFields() {
+    var out = {};
+    String(me && me.resumeText || "").split(/\n/).forEach(function (line) {
+      if (!degreeHits(line).length || /coursework|courses/i.test(line)) return;
+      fieldHits(line.replace(/\bminors?\b[^;|\n]*/gi, " ").replace(/\b(?:university|college|school|institute)\b[^,|\n]*/gi, " ")).forEach(function (f) { out[f] = 1; });
+    });
+    return out;
+  }
+  function stripFields(t) { return FIELDS.reduce(function (x, f) { return x.replace(new RegExp(f[1].source, "gi"), " "); }, t); }
+  function fieldLabel(names, related) {
+    var list = names.length < 3 ? names.join(" or ") : names.slice(0, -1).join(", ") + ", or " + names[names.length - 1];
+    return "a degree in " + list + (related ? " (or a related field)" : "");
+  }
+
   // Skills by section. "Python, Scala, or R" becomes one item you meet with any of them. Degree subjects ("a degree in Statistics") don't count as skills.
   function jdSkills(text) {
-    var bins = { req: {}, pref: {}, duty: {} }, groups = {};
+    var bins = { req: {}, pref: {}, duty: {} }, groups = {}, fields = { req: [], pref: [] }, related = { req: 0, pref: 0 }, fieldCtx = false;
     jdSections(text).forEach(function (g) {
-      if (g.mode === "other") return;
+      if (g.mode === "other") { fieldCtx = false; return; }
       var s = g.s;
+      // Majors: in a sentence about a degree or major, or a bare list item right after one ("Majors in:" then "Business Analytics").
+      // Only the clause that names the degree counts ("Bachelor's in business. 2+ years in supply chain" names one subject, not two).
+      var clauses = s.split(/[.;:](?=\s)/), degClauses = clauses.filter(function (c) { return FIELD_CTX.test(c) && !/\bminor/i.test(c); });
+      var fh = fieldHits(degClauses.join(" ")), bare = fieldHits(s).length === 1 && s.length < 45 && !skillHits(stripFields(s)).length && !/\s(?:and|with|to|of)\s/i.test(s.replace(/&/g, " "));
+      if (degClauses.length) {
+        var fb = g.mode === "pref" ? "pref" : "req";
+        fh.forEach(function (f) { if (fields[fb].indexOf(f) < 0) fields[fb].push(f); });
+        if (/\b(?:related|similar|quantitative|technical|stem|analytical|equivalent)\s+(?:field|discipline|major|subject|area)/i.test(degClauses.join(" "))) related[fb] = 1;
+        fieldCtx = fb;
+        // The subjects themselves aren't skills ("a degree in Supply Chain" doesn't ask for supply chain work).
+        if (fh.length) s = clauses.map(function (c) { return degClauses.indexOf(c) < 0 ? c : stripFields(c); }).join(". ");
+      } else if (fieldCtx && bare) { var f1 = fieldHits(s)[0]; if (fields[fieldCtx].indexOf(f1) < 0) fields[fieldCtx].push(f1); return; }
+      else fieldCtx = false;
       if (degreeHits(s).length) s = s.replace(/\([^)]*\)/g, " ").replace(/\bin\s+[^()]{0,120}?\b(?:or\s+(?:a\s+)?(?:related|similar|equivalent)|related\s+field|quantitative\s+field|field|discipline)\b/gi, " ")
         .replace(/\b(?:degree|[Bb]achelor['’]?s?|[Mm]aster['’]?s?|Ph\.?\s?D|MBA|B\.?S\.?|M\.?S\.?)(?:\s+degree)?\s+in\s+(?:a\s+)?[A-Z][\w&]*(?:(?:\s*,\s*|\s+or\s+|\s+and\s+|\s+)[A-Z][\w&]*)*/g, " ");
       // A run is skills joined only by commas, "or" or "/". "A, B, or C" and "e.g. A, B, C" are one either-or group;
@@ -1383,13 +1436,21 @@ footer .wrap { min-height: 92px; padding-block: 26px; border-top: 1px solid var(
     Object.keys(groups).forEach(function (k) {
       ["req", "pref", "duty"].forEach(function (b) { if (bins[b][k] && groups[k].some(function (m) { return bins.req[m] || bins[b][m]; })) delete bins[b][k]; });
     });
+    var fieldItems = [];
+    ["req", "pref"].forEach(function (b) {
+      if (!fields[b].length) return;   // "a degree in a quantitative field" with no subject named is left to the degree check
+      var label = fieldLabel(fields[b], related[b]);
+      var quantList = fields[b].some(function (f) { return QUANT_FIELDS[f]; }) || !fields[b].length;
+      groups[label] = fields[b].map(function (f) { return "degree:" + f.toLowerCase(); }).concat(related[b] && quantList ? ["degree:related"] : []);
+      bins[b][label] = 1; fieldItems.push(label);
+    });
     var covered = {};
     ["req", "pref"].forEach(function (b) { Object.keys(bins[b]).forEach(function (k) { covered[k] = 1; (groups[k] || []).forEach(function (m) { covered[m] = 1; }); }); });
     return {
       req: Object.keys(bins.req),
       pref: Object.keys(bins.pref).filter(function (k) { return !bins.req[k]; }),
       duty: Object.keys(bins.duty).filter(function (k) { return !covered[k] && !(groups[k] || []).some(function (m) { return covered[m]; }); }),
-      groups: groups
+      groups: groups, fields: fieldItems
     };
   }
 
@@ -1412,6 +1473,10 @@ footer .wrap { min-height: 92px; padding-block: 26px; border-top: 1px solid var(
     if (/\b(principal|staff|distinguished)\b/.test(t)) return 8;
     if (/\b(senior|sr\.?|lead)\b/.test(t) || /\bmanager\b/.test(t) && !/\bproduct manager\b/.test(t) || /\b(iii|3)\s*$/.test(t)) return 5;
     return null;
+  }
+  function isEntryLevel(title, text) {
+    return /\b(intern|internship|new grad|graduate program|entry[- ]level|early[- ](?:career|professional)|junior|jr\.?|fellow|fellowship|apprentice|trainee|rotational|university grad|campus|analyst i|20\d\d)\b/i.test(String(title || "")) ||
+      /\b(entry[- ]level|new grads?|recent (?:college )?graduates?|early[- ]career|degree in progress|expected graduation)\b/i.test(String(text || ""));
   }
   function jdQuals(text) {
     var q = { paths: [], years: null, prefYears: null };
@@ -1503,10 +1568,15 @@ footer .wrap { min-height: 92px; padding-block: 26px; border-top: 1px solid var(
 
     // Required skills count fully, preferred half, and skills only named in the role description a quarter.
     var W_REQ = 1, W_PREF = 0.5, W_DUTY = 0.25;
-    var skillW = W_REQ * sk.req.length + W_PREF * sk.pref.length + W_DUTY * sk.duty.length;
+    // In an entry-level role, tools the job description says you'll use (Salesforce, NetSuite) are taught on the job:
+    // having one still helps, but not having one isn't held against you.
+    var entry = isEntryLevel(o.title, o.description);
+    // A degree subject you have counts like a skill; one you don't have counts half, since the work may still suit you.
+    var sum = function (list, w) { return list.reduce(function (t, k) { return t + (sk.fields.indexOf(k) < 0 || has(k) ? w : w * 0.5); }, 0); };
+    var skillW = sum(sk.req, W_REQ) + sum(sk.pref, W_PREF) + sum(entry ? r.haveDuty : sk.duty, W_DUTY);
     // With only one or two recognizable skills a perfect match says little, so the share is pulled toward 30%: K pseudo-skills at 30% credit, since skills I can't recognize
     // (Canva, Kubernetes, Go) are usually outside an analytics resume.
-    var K = CAL.K, haveW = W_REQ * r.haveReq.length + W_PREF * r.havePref.length + W_DUTY * r.haveDuty.length;
+    var K = CAL.K, haveW = sum(r.haveReq, W_REQ) + sum(r.havePref, W_PREF) + sum(r.haveDuty, W_DUTY);
     // The prior follows the wording: a posting that names few skills but reads like your resume (a generic analyst role)
     // starts near 60%; one that names few skills and reads nothing like it (marketing, nursing) starts near 20%.
     var prior = clamp(CAL.p0 + CAL.p1 * cos, 0.2, 0.75);
@@ -1567,12 +1637,12 @@ footer .wrap { min-height: 92px; padding-block: 26px; border-top: 1px solid var(
     parts.forEach(function (p) { if (p.w) p.pts = Math.min(p.w, Math.round(p.w * p.part * scale)); });
     r.parts = parts; r.cos = cos;
     // "How to raise your score": the few changes worth the most points. For "A, B, or C" the button adds the first one.
-    var boosts = [], first = function (k) { return sk.groups[k] ? sk.groups[k][0] : k; };
+    var boosts = [], first = function (k) { return sk.groups[k] ? sk.groups[k][0] : k; }, notField = function (k) { return sk.fields.indexOf(k) < 0; };
     if (skillW) {
       var per = CAL.wSkill * (fit ? final / fit : factor) / (skillW + K);
-      r.missReq.forEach(function (k) { boosts.push({ gain: per * W_REQ, text: "Add " + k + " to your resume, if you have it", skill: first(k) }); });
-      r.missPref.forEach(function (k) { boosts.push({ gain: per * W_PREF, text: "Add " + k + " (a preferred skill), if you have it", skill: first(k) }); });
-      r.missDuty.forEach(function (k) { boosts.push({ gain: per * W_DUTY, text: "Add " + k + " (the role uses it), if you have it", skill: first(k) }); });
+      r.missReq.filter(notField).forEach(function (k) { boosts.push({ gain: per * W_REQ, text: "Add " + k + " to your resume, if you have it", skill: first(k) }); });
+      r.missPref.filter(notField).forEach(function (k) { boosts.push({ gain: per * W_PREF, text: "Add " + k + " (a preferred skill), if you have it", skill: first(k) }); });
+      r.missDuty.filter(notField).forEach(function (k) { boosts.push({ gain: per * W_DUTY * (entry ? 1 - skillPart : 1), text: "Add " + k + " (the role uses it), if you have it", skill: first(k) }); });
     }
     if (simPart < 0.9 && r.keywords.length) boosts.push({ gain: (100 - CAL.wSkill) * (fit ? final / fit : factor) * (1 - simPart) * 0.5, text: "Use the posting's words in your bullets: " + r.keywords.slice(0, 3).join(", "), go: "#job/" + o.id + "/tailor", btn: "Tailor" });
     if ((need || q.prefYears) && have == null) boosts.push({ gain: cutYears / 2, text: "Add your years of experience", go: "#resume", btn: "Add years" });
