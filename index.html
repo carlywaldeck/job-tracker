@@ -1390,6 +1390,13 @@ footer .wrap { min-height: 92px; padding-block: 26px; border-top: 1px solid var(
       // Only the clause that names the degree counts ("Bachelor's in business. 2+ years in supply chain" names one subject, not two).
       var clauses = s.split(/[.;:](?=\s)/), degClauses = clauses.filter(function (c) { return FIELD_CTX.test(c) && !/\bminor/i.test(c); });
       var fh = fieldHits(degClauses.join(" ")), bare = fieldHits(s).length === 1 && s.length < 45 && !skillHits(stripFields(s)).length && !/\s(?:and|with|to|of)\s/i.test(s.replace(/&/g, " "));
+      // A plain list of subjects under a "Majors in:" heading ("Accounting, Business Analytics, Economics, Finance").
+      var listLeft = stripFields(s).replace(/[,;&/()\s]|\b(?:and|or|industrial|systems|computer|software|science|studies|related|fields?)\b/gi, "");
+      if (!degClauses.length && fieldHits(s).length >= 3 && listLeft.length <= 12) {
+        var lb = g.mode === "pref" ? "pref" : "req";
+        fieldHits(s).forEach(function (f) { if (fields[lb].indexOf(f) < 0) fields[lb].push(f); });
+        return;
+      }
       if (degClauses.length) {
         var fb = g.mode === "pref" ? "pref" : "req";
         fh.forEach(function (f) { if (fields[fb].indexOf(f) < 0) fields[fb].push(f); });
