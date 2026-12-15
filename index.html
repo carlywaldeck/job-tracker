@@ -1576,17 +1576,17 @@ footer .wrap { min-height: 92px; padding-block: 26px; border-top: 1px solid var(
   }
   function resumeDoc() { return me ? (me.resumeText || "") + " " + splitList(me.skills).join(" ") : ""; }
 
-  // Scoring constants, fitted on a resume, 27 real postings and 15 short summaries against a hand-rated fit for each (see README).
-  var CAL = { simLo: 0.025, simHi: 0.22, rel: 0.4, K: 0.7, p0: 0.18, p1: 6, wSkill: 70, gamma: 0.95, yrExp: 2.5, floor: 0.25 };
-  var SHORT_MIX = 0.4;
+  // Scoring constants, fitted on a sports and a non-sports resume (each job scored with its own), 27 real postings and 15 short summaries against a hand-rated fit for each (see README).
+  var CAL = { simLo: 0.028, simHi: 0.24, rel: 0.4, K: 0.9, p0: 0.15, p1: 6, wSkill: 70, gamma: 1, yrExp: 2.8, floor: 0.22 };
+  var SHORT_MIX = 0.55;
   // ---------- Two resumes ----------
   // You can keep a second resume (say, one for sports jobs and one for everything else). Each job is scored and
   // tailored with the resume that fits it: the one picked on the job's page, or else by whether the posting is a sports job.
-  var SPORTS_WORDS = /\b(?:sports?|athletics|athletes?|baseball|softball|basketball|football|soccer|hockey|lacrosse|volleyball|golf|tennis|rugby|cricket|esports|front office|player (?:development|performance|personnel|tracking|health)|scouting|ballpark|game[- ]day)\b/gi;
+  var SPORTS_WORDS = /\b(?:sports?|athletics|athletes?|baseball|softball|basketball|football|soccer|hockey|lacrosse|volleyball|golf|tennis|rugby|cricket|esports|front office|player (?:development|performance|personnel|tracking|health)|scouting|ballpark|game[- ]day|coaches|coaching staff|sports? (?:science|technology|tech|performance)|performance analysis|TrackMan|Statcast|KinaTrax|Hawk-Eye|Catapult|Hudl|Kinexon|STATSports)\b/gi;
   var SPORTS_NAMES = /\b(?:MLB|MiLB|NBA|WNBA|NFL|NHL|MLS|NWSL|NCAA|PGA|LPGA|ATP|WTA|NASCAR|UFC|FC|Premier League|Formula 1)\b/g;
   function sportsHits(t) { t = String(t || ""); return (t.match(SPORTS_WORDS) || []).length + (t.match(SPORTS_NAMES) || []).length; }
-  // A sports job: the company or title says so, or the posting mentions sports at least three times.
-  function isSportsJob(o) { return !!o && (sportsHits((o.company || "") + " " + (o.title || "")) > 0 || sportsHits(o.description) >= 3); }
+  // A sports job: the company or title says so, or the posting mentions sports at least three times (twice in a short summary).
+  function isSportsJob(o) { return !!o && (sportsHits((o.company || "") + " " + (o.title || "")) > 0 || sportsHits(o.description) >= (String(o.description || "").length < 1000 ? 2 : 3)); }
   var curSlot = "main", homeMe = null;   // while a job's second resume is in use, homeMe keeps the full profile
   function homeProfile() { return curSlot === "main" ? me : homeMe; }
   function hasAlt(p) { p = p || homeProfile(); return !!(p && p.alt && (p.alt.resumeText || p.alt.skills)); }
