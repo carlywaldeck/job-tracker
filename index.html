@@ -996,7 +996,9 @@ footer .wrap { min-height: 92px; padding-block: 26px; border-top: 1px solid var(
     // Field knowledge that sports and research postings ask for in words rather than tools.
     "baseball", "sports analytics", "scouting", "player development", "research", "data analysis", "presenting",
     // Business and consulting work, so consulting and business-analyst postings are read as fairly as data science ones.
-    "consulting", "AI tools", "requirements gathering", "process improvement"];
+    "consulting", "AI tools", "requirements gathering", "process improvement",
+    // Product and sports-technology work, so product, design and sports-tech postings are read too.
+    "product management", "prototyping", "UI design", "app development", "football", "sports technology", "video analysis"];
   // Other ways postings and resumes write the same skill.
   var ALIASES = {
     "SQL": ["PostgreSQL", "Postgres", "MySQL", "T-SQL", "SQL Server", "Spark SQL", "SparkSQL"], "Power BI": ["PowerBI", "Power-BI"], "Spark": ["PySpark", "Apache Spark"],
@@ -1006,15 +1008,28 @@ footer .wrap { min-height: 92px; padding-block: 26px; border-top: 1px solid var(
     "data modeling": ["data modelling"], "scikit-learn": ["sklearn", "scikit learn"], "AWS": ["Amazon Web Services"], "Azure": ["Microsoft Azure"], "GCP": ["Google Cloud"], "Git": ["GitHub", "GitLab"],
     "time series": ["time-series"], "optimization": ["optimisation"], "experimentation": ["experiments", "experiment design", "experimental design"], "causal inference": ["causal"], "Power Platform": ["Power Apps", "Power Automate", "PowerApps"],
     "baseball": ["MLB", "softball"], "sports analytics": ["sports data", "sports science", "player tracking", "TrackMan", "Statcast"], "scouting": ["scouts", "scouting reports"],
-    "player development": ["player evaluation", "player acquisition", "player projections"], "research": ["researcher", "research projects", "empirical research", "quantitative research"],
+    "player development": ["player evaluation", "player acquisition", "player projections", "athlete development", "player performance", "athlete performance", "performance outcomes", "performance analytics"], "research": ["researcher", "research projects", "empirical research", "quantitative research"],
     "data analysis": ["data analytics", "analyzing data", "analyze data", "analysis of data", "data analyses", "data and market analysis"],
     "market research": ["market analysis", "market analyses"], "financial modeling": ["financial models", "financial modelling"],
     "consulting": ["consultant", "consultants", "client-facing", "client engagements"],
     "AI tools": ["AI tool", "generative AI", "GenAI", "gen AI", "ChatGPT", "Copilot", "LLM", "LLMs", "large language models", "AI agents", "AI technologies", "AI-generated", "AI-powered", "AI-assisted", "AI productivity tools"],
     "requirements gathering": ["requirements docs", "requirements documents", "requirements documentation", "gather requirements", "gather business requirements", "gathering requirements", "business requirements", "user stories"],
-    "process improvement": ["business process", "business processes", "process design", "process mapping", "process maps", "process redesign", "workflow design", "process optimization"], "presenting": ["presentations", "presentation", "present findings", "presented"]
+    "process improvement": ["business process", "business processes", "process design", "process mapping", "process maps", "process redesign", "workflow design", "process optimization"], "presenting": ["presentations", "presentation", "present findings", "presented"],
+    "Agile": ["Scrum", "Kanban", "sprint planning", "agile delivery", "agile techniques"],
+    "product management": ["product owner", "product owners", "backlog", "backlogs", "MVP", "PRD", "PRDs", "product requirements"],
+    "prototyping": ["prototypes", "prototyped", "mockups", "mock-ups", "wireframes", "wireframing", "Figma"],
+    "UI design": ["UI", "UX", "user interface", "user interfaces", "user experience", "usability", "interface design", "design patterns"],
+    "app development": ["web app", "web apps", "web application", "web applications", "R Shiny", "Shiny", "Shiny apps", "Next.js", "React", "full-stack", "full stack", "front-end", "frontend", "Streamlit"],
+    "football": ["soccer"],
+    "sports technology": ["sports tech", "Catapult", "Hudl", "KinaTrax", "Hawk-Eye", "Rapsodo", "Synergy", "wearable technology", "wearables", "GPS data", "GPS tracking", "player load", "athlete monitoring", "Kinexon", "STATSports"],
+    "video analysis": ["video analytics", "video and data", "video and event data", "video workflows", "video system", "camera system", "video tagging", "video review", "film study", "game film"]
   };
-  var CASED = { "R": 1, "ML": 1, "Excel": 1, "LLM": 1, "LLMs": 1 }; // names that only count in capitals ("you excel at" is not Excel)
+  // Skills that show you can do another one: having the first earns half credit for the second
+  // (someone who builds and ships apps can prototype; sports analytics work is close to sports technology).
+  var RELATED = { "prototyping": ["app development", "UI design"], "UI design": ["app development"], "product management": ["app development"],
+    "sports technology": ["sports analytics"], "video analysis": ["sports technology"], "football": ["baseball", "sports analytics"], "baseball": ["sports analytics"],
+    "requirements gathering": ["consulting"], "degree:business administration": ["degree:business analytics"], "Agile": ["project management", "Jira"], "data modeling": ["ETL", "SQL"] };
+  var CASED = { "R": 1, "ML": 1, "Excel": 1, "LLM": 1, "LLMs": 1, "UI": 1, "UX": 1, "MVP": 1, "PRD": 1, "PRDs": 1, "Catapult": 1, "Synergy": 1, "React": 1, "Shiny": 1 }; // names that only count in capitals ("you excel at" is not Excel)
   var esc_rx = function (n) { return n.replace(/[.*+?^${}()|[\]\\\/]/g, "\\$&"); };
   var SKILL_RX = SKILLS.map(function (s) {
     if (s === "R") return { s: s, rx: [/(^|[\s,(/;])R(?=[\s,)/;.]|$)/g] };
@@ -1316,13 +1331,13 @@ footer .wrap { min-height: 92px; padding-block: 26px; border-top: 1px solid var(
   // ---------- Reading a posting ----------
   // Splits a posting into sentences and tags each with its section: "req" (qualifications), "pref" (preferred / nice to have),
   // "duty" (about the role, what you'll do) or "other" (company story, pay, benefits, legal text).
-  var PREF_RX = /\b(preferred|nice[- ]to[- ]have|bonus|a plus|desired(?! (?:outcomes?|results?|state))|ideally)\b/i;
-  var REQ_HEAD = /\b(require|qualification|must|about you|you have|you bring|you'?ll bring|ideal candidate|who you are|looking for|skills|experience)/i;
-  var DUTY_HEAD = /\b(responsibilit|what you'?ll do|what you will do|in this role|you will|you'?ll|the role|about the (role|job|team|position)|team description|day[- ]to[- ]day|your impact|duties|overview)/i;
-  var OTHER_HEAD = /\b(benefits|perks|compensation|salary|pay range|equal (employment )?opportunit|eeo|about (us|the company)|who we are|our company|why join|life at)\b/i;
+  var PREF_RX = /\b(preferred|nice[- ]to[- ]have|bonus|a plus|desirable|desired(?! (?:outcomes?|results?|state))|ideally)\b/i;
+  var REQ_HEAD = /\b(require|qualification|must|about you|you have|you bring|you'?ll bring|ideal candidate|who you are|looking for|skills|experience|you'?ll need|you will need|what you need|you should have|minimum)/i;
+  var DUTY_HEAD = /\b(responsibilit|what you'?ll do|what you will do|in this role|you will|you'?ll|the role|about the (role|job|team|position)|team description|day[- ]to[- ]day|your impact|duties|overview|success (?:will )?looks? like|what success)/i;
+  var OTHER_HEAD = /\b(benefits|perks|compensation|salary|pay range|equal (employment )?opportunit|eeo|about (us|the company)|who we are|our company|why join|life at)\b|^why\b/i;
   var OTHER_LINE = /equal opportunity|\$\s?\d|salar|benefits|sponsor|criminal|accommodation|discriminat|background check|drug-free|agencies/i;
   // "Requirements" marks a qualification, except when it's the work itself ("gather business requirements", "requirements docs").
-  var REQ_WORD = /\b(required|must)\b|(?<!\b(?:business|user|technical|system|functional|client|gather|gathering|document|documenting|compliance|regulatory|project)\s)\brequirements\b(?!\s+(?:docs|documents|documentation|gathering))/i;
+  var REQ_WORD = /\b(required|must)\b|(?<!\b(?:business|user|technical|system|functional|client|gather|gathering|document|documenting|compliance|regulatory|project|capture|refine|define|elicit|translate|clarify|scope)\s)\brequirements\b(?!\s+(?:docs|documents|documentation|gathering))/i;
   function jdSections(text) {
     var segs = [];
     String(text || "").split(/\n/).forEach(function (line) {
@@ -1333,7 +1348,7 @@ footer .wrap { min-height: 92px; padding-block: 26px; border-top: 1px solid var(
     var isHead = function (g) { return g.s.length < 60 && !skillHits(g.s).length && !/\d/.test(g.s) && !/\.$/.test(g.s); };
     var kind = function (t) { return OTHER_HEAD.test(t) ? "other" : PREF_RX.test(t) ? "pref" : REQ_HEAD.test(t) ? "req" : DUTY_HEAD.test(t) ? "duty" : null; };
     var hasQualHead = segs.some(function (g) { return isHead(g) && (PREF_RX.test(g.s) || REQ_HEAD.test(g.s)) && !OTHER_HEAD.test(g.s); });
-    var mode = hasQualHead ? "duty" : "req";
+    var mode = hasQualHead ? "duty" : "req", labeled = hasQualHead;
     var out = [];
     segs.forEach(function (g) {
       if (isHead(g)) {
@@ -1343,10 +1358,12 @@ footer .wrap { min-height: 92px; padding-block: 26px; border-top: 1px solid var(
       // An inline label ("Requirements: SQL, Python") sets the section for this sentence and the ones after it.
       var lab = g.s.match(/^([A-Za-z][^:]{2,40}):\s*\S/), lm = lab && kind(lab[1]);
       if (lm) mode = lm;
+      if (lm === "req" || lm === "pref") labeled = true;
       var here = mode === "other" || OTHER_LINE.test(g.s) ? "other" : PREF_RX.test(g.s) ? "pref" : REQ_WORD.test(g.s) ? "req"
         : /^(you will|you'?ll (?!have|bring|need)|in this role|responsibilities)/i.test(g.s) ? "duty" : mode;
       out.push({ s: g.s, mode: here });
     });
+    out.labeled = labeled;   // false for a summary with no "Requirements" or "Preferred" section
     return out;
   }
   // The posting minus pay, benefits and legal text, for the wording match.
@@ -1381,9 +1398,11 @@ footer .wrap { min-height: 92px; padding-block: 26px; border-top: 1px solid var(
   }
 
   // Skills by section. "Python, Scala, or R" becomes one item you meet with any of them. Degree subjects ("a degree in Statistics") don't count as skills.
+  var ALT_YEARS = /^\s*,?\s*or\s+(?:at least\s+)?\d+\+?\s*(?:years?|yrs)\b[^.;:]{0,60}?\b(?:in|with|of)\s+(?:[\w-]+\s+(?:or|and)\s+)?(?:[\w-]+\s+){0,2}$/i;
   function jdSkills(text) {
     var bins = { req: {}, pref: {}, duty: {} }, groups = {}, fields = { req: [], pref: [] }, related = { req: 0, pref: 0 }, fieldCtx = false;
-    jdSections(text).forEach(function (g) {
+    var secs = jdSections(text);
+    secs.forEach(function (g) {
       if (g.mode === "other") { fieldCtx = false; return; }
       var s = g.s;
       // Majors: in a sentence about a degree or major, or a bare list item right after one ("Majors in:" then "Business Analytics").
@@ -1432,7 +1451,8 @@ footer .wrap { min-height: 92px; padding-block: 26px; border-top: 1px solid var(
       hits.forEach(function (h) {
         if (run.length) {
           var sep = s.slice(run[run.length - 1].end, h.i);
-          if (/^[\s,\/]*(?:(?:,\s*)?(?:or|and\/or)\s+)?$/i.test(sep)) seps.push(sep);
+          // "1+ years in product management or 3+ years in tech or football" offers either path, so it's one either-or group too.
+          if (/^[\s,\/]*(?:(?:,\s*)?(?:or|and\/or)\s+)?$/i.test(sep) || ALT_YEARS.test(sep)) seps.push(sep);
           else flush();
         }
         run.push(h);
@@ -1457,7 +1477,7 @@ footer .wrap { min-height: 92px; padding-block: 26px; border-top: 1px solid var(
       req: Object.keys(bins.req),
       pref: Object.keys(bins.pref).filter(function (k) { return !bins.req[k]; }),
       duty: Object.keys(bins.duty).filter(function (k) { return !covered[k] && !(groups[k] || []).some(function (m) { return covered[m]; }); }),
-      groups: groups, fields: fieldItems
+      groups: groups, fields: fieldItems, labeled: secs.labeled
     };
   }
 
@@ -1550,15 +1570,21 @@ footer .wrap { min-height: 92px; padding-block: 26px; border-top: 1px solid var(
   }
   function resumeDoc() { return me ? (me.resumeText || "") + " " + splitList(me.skills).join(" ") : ""; }
 
-  // Scoring constants, fitted on a resume and 18 real postings against a hand-rated fit for each (see README).
-  var CAL = { simLo: 0.02, simHi: 0.2, rel: 0.35, K: 0.75, p0: 0.2, p1: 5, wSkill: 70, gamma: 0.9, yrExp: 2, floor: 0.3 };
+  // Scoring constants, fitted on a resume, 27 real postings and 15 short summaries against a hand-rated fit for each (see README).
+  var CAL = { simLo: 0.025, simHi: 0.22, rel: 0.4, K: 0.7, p0: 0.18, p1: 6, wSkill: 70, gamma: 0.95, yrExp: 2.5, floor: 0.25 };
+  var SHORT_MIX = 0.4;
   function scoreJob(o) {
     if (!me || !o || !o.description || !resumeDoc().trim()) return null;
     var c = corpus(), key = o.id + "|" + o.description.length + "|" + o.description.slice(0, 40);
     if (c.cache[key]) return c.cache[key];
-    var mine = mySkillSet(), sk = jdSkills(o.description);
+    var mine = mySkillSet(), sk = jdSkills(o.description), entry = isEntryLevel(o.title, o.description);
+    // A summary with no "Required" section doesn't say which skills are must-haves. For an entry-level role, read its
+    // skills as the work itself (tools you'd be taught), not as requirements.
+    if (!sk.labeled && entry) { sk = Object.assign({}, sk, { duty: sk.req.filter(function (k) { return sk.fields.indexOf(k) < 0; }).concat(sk.duty), req: sk.req.filter(function (k) { return sk.fields.indexOf(k) >= 0; }) }); }
     var has = function (s) { return sk.groups[s] ? sk.groups[s].some(function (m) { return !!mine[m.toLowerCase()]; }) : !!mine[s.toLowerCase()]; };
     var miss = function (s) { return !has(s); };
+    // 1 for a skill you have, 0.5 for one you show through a related skill, 0 otherwise.
+    var credit = function (s) { return has(s) ? 1 : (sk.groups[s] || [s]).some(function (m) { return (RELATED[m] || []).some(function (x) { return !!mine[x.toLowerCase()]; }); }) ? 0.5 : 0; };
     var r = { haveReq: sk.req.filter(has), missReq: sk.req.filter(miss), havePref: sk.pref.filter(has), missPref: sk.pref.filter(miss),
       haveDuty: sk.duty.filter(has), missDuty: sk.duty.filter(miss), groups: sk.groups };
 
@@ -1569,6 +1595,9 @@ footer .wrap { min-height: 92px; padding-block: 26px; border-top: 1px solid var(
     var absSim = clamp((cos - CAL.simLo) / (CAL.simHi - CAL.simLo), 0, 1), others = c.sims.length - 1, pct = null;
     if (others >= 4) pct = clamp((c.sims.filter(function (x) { return x < cos - 1e-9; }).length + 0.5 * (c.sims.filter(function (x) { return Math.abs(x - cos) <= 1e-9; }).length - 1)) / others, 0, 1);
     var simPart = pct == null ? absSim : (1 - CAL.rel) * absSim + CAL.rel * pct;
+    // A short description (a summary of a posting) shares few words with any resume, so its wording match says little.
+    // Trust it fully from about 150 words; below that, lean on the skills it names instead.
+    var words = coreText(o.description).split(/\s+/).filter(Boolean).length, sure = clamp((words - 40) / 110, 0, 1);
     var coTok = tf(tokens([o.company, o.location, o.arrangement, "hybrid remote onsite site", SKILLS.join(" ")].join(" ")));
     r.keywords = Object.keys(jv).filter(function (t) { return !c.resumeTF[t] && !coTok[t] && t.length > 3; })
       .sort(function (a, b) { return jv[b] - jv[a]; }).slice(0, 8).map(function (t) { return display[t] || t; });
@@ -1577,17 +1606,18 @@ footer .wrap { min-height: 92px; padding-block: 26px; border-top: 1px solid var(
     var W_REQ = 1, W_PREF = 0.5, W_DUTY = 0.25;
     // In an entry-level role, tools the job description says you'll use (Salesforce, NetSuite) are taught on the job:
     // having one still helps, but not having one isn't held against you.
-    var entry = isEntryLevel(o.title, o.description);
     // A degree subject you have counts like a skill; one you don't have counts half, since the work may still suit you.
     var sum = function (list, w) { return list.reduce(function (t, k) { return t + (sk.fields.indexOf(k) < 0 || has(k) ? w : w * 0.5); }, 0); };
     var skillW = sum(sk.req, W_REQ) + sum(sk.pref, W_PREF) + sum(entry ? r.haveDuty : sk.duty, W_DUTY);
     // With only one or two recognizable skills a perfect match says little, so the share is pulled toward 30%: K pseudo-skills at 30% credit, since skills I can't recognize
     // (Canva, Kubernetes, Go) are usually outside an analytics resume.
-    var K = CAL.K, haveW = sum(r.haveReq, W_REQ) + sum(r.havePref, W_PREF) + sum(r.haveDuty, W_DUTY);
+    var part = function (list, w) { return list.reduce(function (t, k) { return t + (sk.fields.indexOf(k) < 0 ? w : w * 0.5) * credit(k); }, 0); };
+    var K = CAL.K, haveW = sum(r.haveReq, W_REQ) + sum(r.havePref, W_PREF) + sum(r.haveDuty, W_DUTY) + part(r.missReq, W_REQ) + part(r.missPref, W_PREF) + (entry ? 0 : part(r.missDuty, W_DUTY));
     // The prior follows the wording: a posting that names few skills but reads like your resume (a generic analyst role)
     // starts near 60%; one that names few skills and reads nothing like it (marketing, nursing) starts near 20%.
     var prior = clamp(CAL.p0 + CAL.p1 * cos, 0.2, 0.75);
     var skillPart = (haveW + prior * K) / (skillW + K);
+    if (sure < 1) simPart = sure * simPart + (1 - sure) * (SHORT_MIX * Math.max(simPart, skillPart) + (1 - SHORT_MIX) * simPart);
 
     // Degree + years: score every path the posting allows and keep the one that fits best.
     var q = jdQuals(o.description), seniority = titleYears(o.title), have = me.years === "" || me.years == null ? null : +me.years, haveDeg = +me.degree || 0;
