@@ -295,7 +295,7 @@ label.needs-review::after { content: "Needs review"; color: var(--warn); font-si
 .jobs-card > .count { margin: 0; }
 .show-s { display: none; }
 .jt { display: grid; }
-.jt-h, .jt-r { display: grid; grid-template-columns: 64px minmax(0, 2.2fr) 140px minmax(0, 1.1fr) 110px minmax(0, 1.5fr); gap: 14px; align-items: center; }
+.jt-h, .jt-r { display: grid; grid-template-columns: 64px minmax(0, 2.4fr) 140px minmax(0, 1.2fr) 130px; gap: 14px; align-items: center; }
 .jt-h { padding: 0 10px 8px; border-bottom: 1px solid var(--line); }
 .jt-h .th { background: none; border: 0; padding: 4px 0; text-align: left; font-size: .78rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 700; border-radius: 4px; }
 .jt-h .th:hover, .jt-h .th.on { color: var(--accent-ink); }
@@ -2154,13 +2154,14 @@ footer .wrap { min-height: 92px; padding-block: 26px; border-top: 1px solid var(
       }).join("") + "</nav>" +
       '<div class="jtools"><input id="q" type="search" aria-label="Search your jobs" placeholder="Search company, title, location, or notes" value="' + esc(ui.q) + '">' +
       '<div class="seg" role="group" aria-label="View"><a href="#jobs" data-view="list"' + (board ? "" : ' aria-current="page"') + '>Table</a><a href="#jobs" data-view="board"' + (board ? ' aria-current="page"' : "") + ">Board</a></div>" +
-      '<select id="sort" class="show-s" aria-label="Sort">' + [["score", "Best match first"], ["deadline", "Deadline soonest"], ["next", "Next step soonest"], ["company", "Company A–Z"], ["status", "Status"], ["updated", "Recently updated"]].map(function (x) { return '<option value="' + x[0] + '"' + (ui.sort === x[0] ? " selected" : "") + ">" + x[1] + "</option>"; }).join("") + "</select></div>";
+      '<select id="sort" class="show-s" aria-label="Sort">' + [["score", "Best match first"], ["applied", "Recently applied"], ["company", "Company A–Z"], ["status", "Status"], ["updated", "Recently updated"]].map(function (x) { return '<option value="' + x[0] + '"' + (ui.sort === x[0] ? " selected" : "") + ">" + x[1] + "</option>"; }).join("") + "</select></div>";
     if (ui.filter === "places") h += '<p class="note">Your places: ' + esc(myPlaces().join(" · ")) + ' · <a href="#resume">Edit</a></p>';
     return h + '<p class="count" id="jobCount"></p><div class="jobs" id="jobs"></div></section>';
   }
   var SORTS = { score: function (o) { var r = scoreJob(o); return r ? r.score : -1; }, company: function (o) { return (o.company || "").toLowerCase(); },
     status: function (o) { for (var i = 0; i < STATUSES.length; i++) if (STATUSES[i][0] === o.status) return i; return 9; },
     location: function (o) { return (o.location || o.arrangement || "~").toLowerCase(); }, deadline: function (o) { return o.deadline || "9999"; },
+    applied: function (o) { return o.appliedDate || ""; },
     next: function (o) { return nextDate(o) || "9999"; }, updated: function (o) { return o.updatedAt || ""; } };
   function nextDate(o) { return o.interviewDate && o.interviewDate >= today() ? o.interviewDate : o.nextAction ? o.nextDue : o.status === "applied" && o.appliedDate ? followUpDue(o) : o.status === "saved" ? o.deadline : ""; }
   function nextText(o) {
@@ -2173,16 +2174,14 @@ footer .wrap { min-height: 92px; padding-block: 26px; border-top: 1px solid var(
   }
   function tableHTML(list) {
     var col = function (k, l, cls) { var on = ui.sort === k; return '<button type="button" class="th' + (cls ? " " + cls : "") + (on ? " on" : "") + '" data-sortby="' + k + '" aria-label="Sort by ' + l + '">' + l + (on ? (ui.dir < 0 ? " ↓" : " ↑") : "") + "</button>"; };
-    return '<div class="jt"><div class="jt-h">' + col("score", "Match") + col("company", "Company & role") + col("status", "Status") + col("location", "Location", "hide-s") + col("deadline", "Deadline", "hide-s") + col("next", "Next step") + "</div>" +
+    return '<div class="jt"><div class="jt-h">' + col("score", "Match") + col("company", "Company & role") + col("status", "Status") + col("location", "Location", "hide-s") + col("applied", "Date applied") + "</div>" +
       list.map(function (o) {
         var r = scoreJob(o);
-        var nd = nextDate(o), urgent = !CLOSED[o.status] && nd && nd <= today() && !(o.status === "saved" && o.deadline && o.deadline < today() && !o.nextAction);
-        return '<div class="jt-r' + (urgent ? " urgent" : "") + '" tabindex="0" data-go="#job/' + esc(o.id) + '">' + scoreDot(o) +
+        return '<div class="jt-r" tabindex="0" data-go="#job/' + esc(o.id) + '">' + scoreDot(o) +
           '<div class="jt-job company-cell">' + companyMark(o, "small") + '<span class="company-copy"><b>' + esc(o.company || "Untitled") + "</b><span>" + esc(o.title) + (r ? ' · <em class="fit ' + band(r.score) + '">' + verdict(r.score) + "</em>" : "") + "</span>" + (inMyPlaces(o) ? '<span class="mine-s">📍 One of your places</span>' : "") + "</span></div>" +
           '<div><select class="st st-' + esc(o.status) + '" aria-label="Status for ' + esc(o.company) + '" data-status="' + esc(o.id) + '">' + STATUSES.map(function (s) { return '<option value="' + s[0] + '"' + (s[0] === o.status ? " selected" : "") + ">" + s[1] + "</option>"; }).join("") + "</select></div>" +
           '<span class="jt-c hide-s">' + (esc(o.location) || '<span class="muted">—</span>') + (o.arrangement && o.arrangement !== o.location ? '<small>' + esc(o.arrangement) + "</small>" : "") + (inMyPlaces(o) ? '<small class="mine">📍 Your place</small>' : "") + "</span>" +
-          '<span class="jt-c hide-s">' + (o.deadline ? fmt(o.deadline) + (o.status === "saved" ? "<small>" + when(o.deadline) + "</small>" : "") : '<span class="muted">—</span>') + "</span>" +
-          '<span class="jt-c jt-next">' + nextText(o) + "</span></div>";
+          '<span class="jt-c jt-applied">' + (o.appliedDate ? '<span><span class="m-lbl">Applied </span>' + fmt(o.appliedDate) + "</span>" : '<span class="muted">Not applied yet</span>') + "</span></div>";
       }).join("") + "</div>";
   }
   function renderJobList() {
@@ -2196,7 +2195,7 @@ footer .wrap { min-height: 92px; padding-block: 26px; border-top: 1px solid var(
       if (!inFilter(o, ui.filter)) return false;
       return !q || [o.company, o.title, o.location, o.arrangement, o.notes].join(" ").toLowerCase().indexOf(q) >= 0;
     });
-    var key = SORTS[ui.sort] || SORTS.score, dir = ui.dir || (ui.sort === "score" || ui.sort === "updated" ? -1 : 1);
+    var key = SORTS[ui.sort] || SORTS.score, dir = ui.dir || (ui.sort === "score" || ui.sort === "updated" || ui.sort === "applied" ? -1 : 1);
     list.sort(function (a, b) { var x = key(a), y = key(b); return (x < y ? -1 : x > y ? 1 : 0) * dir || (a.company || "").localeCompare(b.company || ""); });
     $("#jobCount").textContent = "Showing " + list.length + " of " + jobs.length;
     if (board) { box.innerHTML = boardHTML(list); return; }
@@ -2585,8 +2584,8 @@ footer .wrap { min-height: 92px; padding-block: 26px; border-top: 1px solid var(
     var ed = t.closest("[data-edit]"); if (ed) { openJob(ed.dataset.edit, ed.dataset.focus); return; }
     var f = t.closest("[data-filter]"); if (f) { ui.filter = f.dataset.filter; ui.view = "list"; go("#jobs"); return; }
     var ft = t.closest("[data-ftab]"); if (ft) { ui.filter = ft.dataset.ftab; ui.more.list = false; render(); return; }
-    var sb = t.closest("[data-sortby]"); if (sb) { var k2 = sb.dataset.sortby, cur = ui.dir || (ui.sort === "score" || ui.sort === "updated" ? -1 : 1);
-      ui.dir = ui.sort === k2 ? -cur : (k2 === "score" ? -1 : 1); ui.sort = k2; renderJobList(); return; }
+    var sb = t.closest("[data-sortby]"); if (sb) { var k2 = sb.dataset.sortby, cur = ui.dir || (ui.sort === "score" || ui.sort === "updated" || ui.sort === "applied" ? -1 : 1);
+      ui.dir = ui.sort === k2 ? -cur : (k2 === "score" || k2 === "applied" ? -1 : 1); ui.sort = k2; renderJobList(); return; }
     if (t.closest("select") || t.closest("a") || t.closest(".modal")) return;
     var g = t.closest("[data-go]"); if (g) go(g.dataset.go);
   });
