@@ -133,6 +133,9 @@ button.wide { width: 100%; justify-content: center; text-align: center; }
 .drop:hover, .drop.over { border-color: var(--accent); background: var(--tint); }
 .drop strong { font-size: 1.1rem; }
 .drop input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.resume-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.resume-pick label { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.resume-pick select { width: auto; }
 .drop .btnlike { background: var(--accent); color: var(--on-accent); border-radius: 999px; padding: 9px 18px; font-weight: 700; }
 .status:empty { display: none; }
 .status.err { color: var(--late); }
@@ -1385,7 +1388,9 @@ footer .wrap { min-height: 92px; padding-block: 26px; border-top: 1px solid var(
   // The subjects of your degrees: lines that name a degree, minus minors and coursework.
   function myFields() {
     var out = {};
-    String(me && me.resumeText || "").split(/\n/).forEach(function (line) {
+    // Only the part of a line that names the degree: a summary like "Analyst (MS Business Analytics) ... plus marketing
+    // analytics for clients" holds a degree in Business Analytics, not Marketing.
+    String(me && me.resumeText || "").split(/\n|[;()]|\.\s|\s[|–—]\s/).forEach(function (line) {
       if (!degreeHits(line).length || /coursework|courses/i.test(line)) return;
       fieldHits(line.replace(/\bminors?\b[^;|\n]*/gi, " ").replace(/\b(?:university|college|school|institute)\b[^,|\n]*/gi, " ")).forEach(function (f) { out[f] = 1; });
     });
@@ -1547,16 +1552,17 @@ footer .wrap { min-height: 92px; padding-block: 26px; border-top: 1px solid var(
     return out;
   }
   function tf(toks) { var c = {}; toks.forEach(function (t) { c[t] = (c[t] || 0) + 1; }); return c; }
-  var model = { v: -1 };
+  var models = {};
   function corpus() {
-    if (model.v === version) return model;
+    var model = models[curSlot];
+    if (model && model.v === version) return model;
     var docs = jobs.filter(function (o) { return o.description; }).map(function (o) { return tf(tokens(coreText(o.description))); });
     var resumeTF = tf(tokens(resumeDoc()));
     docs.push(resumeTF);
     var df = {}, N = docs.length;
     docs.forEach(function (d) { Object.keys(d).forEach(function (t) { df[t] = (df[t] || 0) + 1; }); });
     var idf = function (t) { return Math.log((1 + N) / (1 + (df[t] || 0))) + 1; };
-    model = { v: version, idf: idf, resume: weigh(resumeTF, idf), resumeTF: resumeTF, cache: {} };
+    model = models[curSlot] = { v: version, idf: idf, resume: weigh(resumeTF, idf), resumeTF: resumeTF, cache: {} };
     // Each saved job's wording similarity, so a job can be compared with the rest of your list.
     model.sims = docs.slice(0, -1).map(function (d) { return cosine(model.resume, weigh(d, idf)); });
     return model;
@@ -1573,7 +1579,44 @@ footer .wrap { min-height: 92px; padding-block: 26px; border-top: 1px solid var(
   // Scoring constants, fitted on a resume, 27 real postings and 15 short summaries against a hand-rated fit for each (see README).
   var CAL = { simLo: 0.025, simHi: 0.22, rel: 0.4, K: 0.7, p0: 0.18, p1: 6, wSkill: 70, gamma: 0.95, yrExp: 2.5, floor: 0.25 };
   var SHORT_MIX = 0.4;
-  function scoreJob(o) {
+  // ---------- Two resumes ----------
+  // You can keep a second resume (say, one for sports jobs and one for everything else). Each job is scored and
+  // tailored with the resume that fits it: the one picked on the job's page, or else by whether the posting is a sports job.
+  var SPORTS_WORDS = /\b(?:sports?|athletics|athletes?|baseball|softball|basketball|football|soccer|hockey|lacrosse|volleyball|golf|tennis|rugby|cricket|esports|front office|player (?:development|performance|personnel|tracking|health)|scouting|ballpark|game[- ]day)\b/gi;
+  var SPORTS_NAMES = /\b(?:MLB|MiLB|NBA|WNBA|NFL|NHL|MLS|NWSL|NCAA|PGA|LPGA|ATP|WTA|NASCAR|UFC|FC|Premier League|Formula 1)\b/g;
+  function sportsHits(t) { t = String(t || ""); return (t.match(SPORTS_WORDS) || []).length + (t.match(SPORTS_NAMES) || []).length; }
+  // A sports job: the company or title says so, or the posting mentions sports at least three times.
+  function isSportsJob(o) { return !!o && (sportsHits((o.company || "") + " " + (o.title || "")) > 0 || sportsHits(o.description) >= 3); }
+  var curSlot = "main", homeMe = null;   // while a job's second resume is in use, homeMe keeps the full profile
+  function homeProfile() { return curSlot === "main" ? me : homeMe; }
+  function hasAlt(p) { p = p || homeProfile(); return !!(p && p.alt && (p.alt.resumeText || p.alt.skills)); }
+  function autoSlot(o, p) {
+    p = p || homeProfile();
+    if (!hasAlt(p) || p.altFor === "manual") return "main";
+    return (p.altFor === "sports") === isSportsJob(o) ? "alt" : "main";
+  }
+  function resumeSlot(o, p) {
+    p = p || homeProfile();
+    if (!hasAlt(p)) return "main";
+    return o && (o.resume === "main" || o.resume === "alt") ? o.resume : autoSlot(o, p);
+  }
+  function resumeLabel(slot, p) {
+    p = p || homeProfile();
+    var f = p && p.altFor || "other";
+    if (f === "manual") return slot === "alt" ? "Second resume" : "Main resume";
+    return (slot === "alt") === (f === "sports") ? "Sports resume" : "Non-sports resume";
+  }
+  // Runs fn with `me` set to the profile of the job's resume: same name, years and degree; that resume's text and skills.
+  function withResume(o, fn) {
+    var base = homeProfile(), slot = resumeSlot(o, base);
+    if (slot === curSlot) return fn();
+    var saved = me, prevSlot = curSlot, prevHome = homeMe;
+    homeMe = base; curSlot = slot;
+    me = slot === "alt" ? Object.assign({}, base, { resumeText: base.alt.resumeText || "", skills: base.alt.skills || "", resumeName: base.alt.resumeName || "" }) : base;
+    try { return fn(); } finally { me = saved; curSlot = prevSlot; homeMe = prevHome; }
+  }
+  function scoreJob(o) { return o ? withResume(o, function () { return scoreCore(o); }) : null; }
+  function scoreCore(o) {
     if (!me || !o || !o.description || !resumeDoc().trim()) return null;
     var c = corpus(), key = o.id + "|" + o.description.length + "|" + o.description.slice(0, 40);
     if (c.cache[key]) return c.cache[key];
@@ -1843,7 +1886,7 @@ footer .wrap { min-height: 92px; padding-block: 26px; border-top: 1px solid var(
       ai.disabled = true; ai.innerHTML = '<span class="spinner"></span> Writing…'; $("#emErr").textContent = "";
       var user = "Write a " + label + ".\nJob: " + o.title + " at " + o.company + "\nContact: " + (kind === "thanks" ? "the interviewer (name unknown; keep a placeholder)" : o.contact || "unknown") + "\n" +
         (kind === "thanks" ? "Interview date: " + (o.interviewDate || "unknown") : "Applied on: " + (o.appliedDate || "unknown")) + "\nMy name: " + (me && me.name || "unknown") +
-        "\nNotes: " + (o.notes || "none") + "\n\nJob posting (excerpt):\n" + String(o.description || "").slice(0, 1500) + "\n\nMy resume (excerpt):\n" + String(me && me.resumeText || "").slice(0, 3000) + "\n\nStarting draft:\n" + $("#emBody").value;
+        "\nNotes: " + (o.notes || "none") + "\n\nJob posting (excerpt):\n" + String(o.description || "").slice(0, 1500) + "\n\nMy resume (excerpt):\n" + String(withResume(o, function () { return me && me.resumeText; }) || "").slice(0, 3000) + "\n\nStarting draft:\n" + $("#emBody").value;
       callClaude(EMAIL_SYSTEM, user).then(function (text) {
         var m = text.trim().match(/^Subject:\s*(.+)\n+([\s\S]+)$/i);
         if (!$("#emBody")) return;
@@ -1979,7 +2022,7 @@ footer .wrap { min-height: 92px; padding-block: 26px; border-top: 1px solid var(
       var y = $("#p-years", root).value.trim();
       me = { name: $("#p-name", root).value.trim(), locations: $("#p-loc", root).value.trim(), roles: $("#p-roles", root).value.trim(),
         years: y === "" ? null : +y, degree: +$("#p-degree", root).value, skills: $("#p-skills", root).value.trim(), resumeText: $("#p-text", root).value.trim(),
-        resumeName: p.resumeName || (me && me.resumeName) || "", updated: today() };
+        resumeName: p.resumeName || (me && me.resumeName) || "", updated: today(), alt: me ? me.alt : undefined, altFor: me ? me.altFor : undefined };
       saveMe();
       if (isWelcome) { go("#dashboard"); toast(me.name ? "Welcome, " + esc(me.name) + "!" : "Saved."); }
       else { render(); toast("Saved. Your scores are updated."); }
@@ -2254,6 +2297,14 @@ footer .wrap { min-height: 92px; padding-block: 26px; border-top: 1px solid var(
       fact("Posting", o.link ? '<a href="' + esc(o.link) + '" target="_blank" rel="noopener">Open ↗</a>' : addLink("Add the link", "f-link")) + "</dl>";
     var tab = function (k, l) { return '<a href="#job/' + esc(o.id) + "/" + k + '"' + (k === sub ? ' aria-current="page"' : "") + ">" + l + "</a>"; };
     h += '<nav class="seg" aria-label="Job sections">' + tab("score", "Match score") + tab("tailor", "Tailor my resume") + tab("details", "Details & notes") + "</nav>";
+    if (hasAlt()) {
+      var auto = autoSlot(o), cur = resumeSlot(o), why = isSportsJob(o) ? "it looks like a sports job" : "it doesn't look like a sports job";
+      h += '<div class="resume-pick"><label>Resume for this job <select data-resume="' + esc(o.id) + '">' +
+        '<option value=""' + (o.resume ? "" : " selected") + ">Automatic: " + esc(resumeLabel(auto)) + "</option>" +
+        ["main", "alt"].map(function (k) { return '<option value="' + k + '"' + (o.resume === k ? " selected" : "") + ">" + esc(resumeLabel(k)) + "</option>"; }).join("") +
+        '</select></label><span class="muted">' + (o.resume ? "You picked this one." : (me.altFor === "manual" ? "Uses your main resume unless you pick the other." : "Picked because " + why + ".")) +
+        " The score and tailoring use your " + esc(resumeLabel(cur).toLowerCase()) + ".</span></div>";
+    }
     if (sub === "score") h += scoreTab(o, r);
     else if (sub === "tailor") h += tailorTab(o, r);
     else h += detailsTab(o);
@@ -2334,7 +2385,7 @@ footer .wrap { min-height: 92px; padding-block: 26px; border-top: 1px solid var(
     }
     if (t) h += aiResultHTML(t);
     h += "</section>";
-    return h + ruleSuggestions(o, r);
+    return h + withResume(o, function () { return ruleSuggestions(o, r); });
   }
   function aiResultHTML(t) {
     var copyAll = [t.summary].concat((t.bullets || []).map(function (b) { return "• " + b.rewritten; })).join("\n");
@@ -2358,7 +2409,8 @@ footer .wrap { min-height: 92px; padding-block: 26px; border-top: 1px solid var(
   function runAI(o) {
     var key = getKey(); if (!key) return;
     ui.busy[o.id] = true; render();
-    var user = "JOB: " + (o.title || "") + " at " + (o.company || "") + "\n\nJOB POSTING:\n" + o.description + "\n\nMY RESUME:\n" + (me.resumeText || "Skills: " + me.skills) +
+    var P = withResume(o, function () { return me; });
+    var user = "JOB: " + (o.title || "") + " at " + (o.company || "") + "\n\nJOB POSTING:\n" + o.description + "\n\nMY RESUME:\n" + (P.resumeText || "Skills: " + P.skills) +
       "\n\nTailor my resume for this job.";
     callClaude(SYSTEM, user).then(function (text) {
         var a = text.indexOf("{"), b = text.lastIndexOf("}");
@@ -2435,10 +2487,11 @@ footer .wrap { min-height: 92px; padding-block: 26px; border-top: 1px solid var(
   // ---------- My resume page ----------
   function renderResumePage() {
     var key = getKey();
-    var h = '<section class="hello" data-eyebrow="Your profile"><h2>My resume</h2><p>Your resume powers every score and suggestion. ' + (me && me.resumeName ? "Current file: <strong>" + esc(me.resumeName) + "</strong>." : "Upload it to get started.") + "</p></section>";
+    var h = '<section class="hello" data-eyebrow="Your profile"><h2>My resume</h2><p>Your resume powers every score and suggestion. ' + (me && me.resumeName ? (hasAlt() ? "Your " + esc(resumeLabel("main").toLowerCase()) + ": " : "Current file: ") + "<strong>" + esc(me.resumeName) + "</strong>." : "Upload it to get started.") +
+      (hasAlt() ? " Your " + esc(resumeLabel("alt").toLowerCase()) + ": <strong>" + esc(me.alt.resumeName || "pasted text") + "</strong>." : "") + "</p></section>";
     h += '<div class="narrow" style="display:grid;gap:24px">';
     if (session) h += '<section class="card" id="account"><div class="card-h"><h3>Your account</h3><button type="button" id="btnSignOut">Sign out</button></div><p class="muted">Signed in as <strong>' + esc(session.user.email) + "</strong>. Your jobs and resume sync to this account.</p></section>";
-    h += uploadBox() + '<div id="profileBox"></div>';
+    h += uploadBox() + '<div id="profileBox"></div>' + altCard();
     h += '<section class="card" id="ai"><div class="card-h"><h3>AI tailoring (optional)</h3><span class="ai-tag">AI · Claude</span></div>' +
       "<p>To have Claude rewrite your resume for a job, paste an Anthropic API key. You can create one at <a href=\"https://console.anthropic.com/settings/keys\" target=\"_blank\" rel=\"noopener\">console.anthropic.com</a>. Each tailoring costs a few cents on your account.</p>" +
       (key ? '<p><strong>Key saved</strong> (ends in ' + esc(key.slice(-4)) + ').</p><div class="actions"><button type="button" class="danger" id="keyDel">Remove key</button></div>'
@@ -2447,7 +2500,47 @@ footer .wrap { min-height: 92px; padding-block: 26px; border-top: 1px solid var(
     if (me) h += '<div><button type="button" class="danger" id="meReset">Remove my resume and profile</button></div>';
     return h + "</div>";
   }
+  // A second resume, for example one for sports jobs and one for everything else.
+  function altCard() {
+    if (!me) return "";
+    var a = hasAlt() ? me.alt : null, f = me.altFor || "other";
+    var sel = '<label>Use the second resume for<select id="altFor">' + [["other", "Non-sports jobs (the first one is for sports jobs)"], ["sports", "Sports jobs (the first one is for everything else)"], ["manual", "Only the jobs where I pick it"]]
+      .map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === f ? " selected" : "") + ">" + x[1] + "</option>"; }).join("") + "</select></label>";
+    var up = '<label class="drop" id="drop2"><span class="btnlike">' + (a ? "Replace the second resume" : "Upload a second resume") + '</span><span class="muted">PDF, Word, or .txt.</span><input id="resumeFile2" type="file" accept=".pdf,.docx,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain"></label><p class="status" id="upStatus2" aria-live="polite"></p>';
+    var h = '<section class="card" id="second"><div class="card-h"><h3>' + (a ? "Your " + esc(resumeLabel("alt").toLowerCase()) : "A second resume (optional)") + "</h3>" + (a ? '<span class="count">' + esc(a.resumeName || "") + "</span>" : "") + "</div>";
+    if (!a) return h + '<p class="muted">Use one resume for sports jobs and another for everything else? Add the second one here. Each job is scored and tailored with the resume that fits it, and you can switch on any job\'s page.</p>' + sel + up + "</section>";
+    var n = jobs.filter(function (o) { return o.description && resumeSlot(o) === "alt"; }).length, m = jobs.filter(function (o) { return o.description; }).length - n;
+    return h + '<p class="muted">' + m + " of your jobs use your " + esc(resumeLabel("main").toLowerCase()) + " and " + n + " use this one. Your name, years and degree come from your first resume.</p>" + sel +
+      '<label class="full">Skills on this resume <span class="hint">Separated by commas.</span><textarea id="altSkills" rows="2">' + esc(a.skills || "") + "</textarea></label>" +
+      '<details class="full"><summary>Resume text (what the score and AI read)</summary><textarea id="altText" rows="10">' + esc(a.resumeText || "") + "</textarea></details>" +
+      '<div class="actions"><button type="button" class="primary" id="altSave">Save</button><button type="button" class="danger" id="altDel">Remove the second resume</button></div>' + up + "</section>";
+  }
+  function wireAltCard(root) {
+    var sel = $("#altFor", root);
+    if (sel) sel.addEventListener("change", function () { me.altFor = sel.value; saveMe(); render(); toast(hasAlt() ? "Updated. Your scores use the new setting." : "Saved."); });
+    var sv = $("#altSave", root);
+    if (sv) sv.addEventListener("click", function () { me.alt.skills = $("#altSkills", root).value.trim(); me.alt.resumeText = $("#altText", root).value.trim(); me.alt.updated = today(); saveMe(); render(); toast("Saved. Your scores are updated."); });
+    var del = $("#altDel", root);
+    if (del) del.addEventListener("click", function () { var prev = me.alt; delete me.alt; saveMe(); render(); toast("Removed the second resume.", "Undo", function () { me.alt = prev; saveMe(); render(); }); });
+    var input = $("#resumeFile2", root), drop = $("#drop2", root);
+    if (!input) return;
+    var handle = function (file) {
+      var st = $("#upStatus2", root); st.className = "status"; st.textContent = "Reading " + file.name + "…";
+      readResume(file).then(function (text) {
+        if (!text || text.trim().length < 40) throw new Error("I couldn't find any text in that file. If it's a scanned PDF, try the Word version or a .txt copy.");
+        var p = parseResume(text);
+        me.alt = { resumeText: p.resumeText, skills: p.skills.join(", "), resumeName: file.name, updated: today() };
+        if (!me.altFor) me.altFor = sel ? sel.value : "other";
+        saveMe(); render(); toast("Added your " + esc(resumeLabel("alt").toLowerCase()) + ". Each job now uses the resume that fits it.");
+      }).catch(function (err) { st.className = "status err"; st.textContent = err.message || "I couldn't read that file."; });
+    };
+    input.addEventListener("change", function () { if (input.files[0]) handle(input.files[0]); });
+    ["dragover", "dragenter"].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add("over"); }); });
+    ["dragleave", "drop"].forEach(function (ev) { drop.addEventListener(ev, function () { drop.classList.remove("over"); }); });
+    drop.addEventListener("drop", function (e) { e.preventDefault(); var f = e.dataTransfer && e.dataTransfer.files[0]; if (f) handle(f); });
+  }
   function wireResumePage(root) {
+    wireAltCard(root);
     var so = $("#btnSignOut"); if (so) so.addEventListener("click", function () { signOut(); toast("Signed out."); });
     wireUpload(root, false);
     if (me) showProfile(root, me, false);
@@ -2593,7 +2686,7 @@ footer .wrap { min-height: 92px; padding-block: 26px; border-top: 1px solid var(
     if (t.closest("#btnScoreData")) {
       // For sharing with whoever is tuning the score: postings and scores only, no notes, contacts or dates.
       var data = JSON.stringify({ profile: me ? { years: me.years, degree: me.degree, skills: me.skills } : null,
-        jobs: jobs.filter(function (o) { return o.description; }).map(function (o) { var r = scoreJob(o); return { title: o.title || "", company: o.company || "", score: r ? r.score : null, description: o.description }; }) });
+        jobs: jobs.filter(function (o) { return o.description; }).map(function (o) { var r = scoreJob(o); return { title: o.title || "", company: o.company || "", score: r ? r.score : null, resume: resumeSlot(o), description: o.description }; }) });
       (navigator.clipboard ? navigator.clipboard.writeText(data) : Promise.reject()).then(function () { toast("Copied " + jobs.length + " jobs. Paste them into your message."); }, function () { toast("Couldn't copy. Try again in Chrome or Safari."); });
       return;
     }
@@ -2605,7 +2698,8 @@ footer .wrap { min-height: 92px; padding-block: 26px; border-top: 1px solid var(
     var vw = t.closest("[data-view]"); if (vw) { e.preventDefault(); ui.view = vw.dataset.view; render(); return; }
     var ask = t.closest("[data-addskill]"); if (ask) {
       var jid = route().id, before = (scoreJob(byId(jid)) || {}).score;
-      me.skills = splitList(me.skills).concat([ask.dataset.addskill]).join(", "); saveMe(); render();
+      var into = resumeSlot(byId(jid)) === "alt" ? me.alt : me;
+      into.skills = splitList(into.skills).concat([ask.dataset.addskill]).join(", "); saveMe(); render();
       toast("Added " + esc(ask.dataset.addskill) + " to your skills. Score " + before + " → " + ((scoreJob(byId(jid)) || {}).score) + ". Make sure it's on your resume too."); return; }
     if (t.closest("[data-act='guide-hide']")) { try { localStorage.setItem("nextmove.v3.hideGuide", "1"); } catch (x) {} render(); return; }
     if (t.closest("[data-act='focus-qa']")) { var qa = $("#qaUrl") || $("#qa"); if (qa) { qa.scrollIntoView({ block: "center" }); qa.focus(); } else openJob(null); return; }
@@ -2626,6 +2720,14 @@ footer .wrap { min-height: 92px; padding-block: 26px; border-top: 1px solid var(
     var t = e.target;
     if (t.dataset.status) {
       var o = byId(t.dataset.status); if (o) changeStatus(o, t.value);
+      return;
+    }
+    if (t.dataset.resume) {
+      var oj = byId(t.dataset.resume); if (!oj) return;
+      var before = (scoreJob(oj) || {}).score;
+      if (t.value) oj.resume = t.value; else delete oj.resume;
+      oj.updatedAt = today(); save(); render();
+      toast("Using your " + esc(resumeLabel(resumeSlot(oj)).toLowerCase()) + " for this job. Score " + before + " → " + ((scoreJob(oj) || {}).score) + ".");
       return;
     }
     if (t.id === "filter") { ui.filter = t.value; renderJobList(); }

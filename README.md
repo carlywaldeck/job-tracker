@@ -34,6 +34,8 @@ A job and internship tracker for MSBA students. Upload your resume, save jobs, a
 
    When a posting offers options ("a bachelor's plus 5 years, or a master's plus 3 years, or a PhD"), eligibility uses the option that fits you best.
 
+   **Two resumes (optional).** On My resume you can add a second resume, for example one for sports jobs and one for everything else, and choose which jobs it's for. Each job is scored and tailored with the resume that fits it: a posting counts as a sports job when its company or title says so (baseball, soccer, MLB, FC...) or it mentions sports three or more times. The job page shows which resume it uses and lets you switch. Your name, years and degree come from the first resume.
+
    **Copy jobs for scoring help** (footer) copies each job's title, company, posting text and score plus your years, degree and skills, so someone tuning the score can test it on real postings. Notes and contacts are left out.
 
    **How to raise your score** lists the three changes worth the most points (for example "+9: add A/B testing to your resume, if you have it"). Clicking "I have this" adds the skill and re-scores instantly. The app labels the score as an estimate of fit, not a hiring prediction.
