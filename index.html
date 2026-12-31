@@ -1031,7 +1031,10 @@ footer .wrap { min-height: 92px; padding-block: 26px; border-top: 1px solid var(
   // (someone who builds and ships apps can prototype; sports analytics work is close to sports technology).
   var RELATED = { "prototyping": ["app development", "UI design"], "UI design": ["app development"], "product management": ["app development"],
     "sports technology": ["sports analytics"], "video analysis": ["sports technology"], "football": ["baseball", "sports analytics"], "baseball": ["sports analytics"],
-    "requirements gathering": ["consulting"], "degree:business administration": ["degree:business analytics"], "Agile": ["project management", "Jira"], "data modeling": ["ETL", "SQL"] };
+    "requirements gathering": ["consulting", "dashboards"],
+    // Anyone who analyzes data in SQL, Python, R or a BI tool can work in Excel; cloud and BI tools carry over to their neighbors.
+    "Excel": ["SQL", "Python", "R", "Tableau", "Power BI", "SAS", "statistics"], "Power Platform": ["Power BI"], "Azure": ["AWS", "GCP"], "GCP": ["AWS", "Azure"], "AWS": ["Azure", "GCP"],
+    "Databricks": ["Spark", "Snowflake", "SQL"], "Snowflake": ["SQL", "BigQuery", "Databricks"], "BigQuery": ["SQL", "Snowflake"], "Looker": ["Tableau", "Power BI"], "Tableau": ["Power BI", "Looker"], "Power BI": ["Tableau", "Looker"], "Stata": ["R", "SAS"], "SPSS": ["R", "SAS"], "degree:business administration": ["degree:business analytics"], "Agile": ["project management", "Jira"], "data modeling": ["ETL", "SQL"] };
   var CASED = { "R": 1, "ML": 1, "Excel": 1, "LLM": 1, "LLMs": 1, "UI": 1, "UX": 1, "MVP": 1, "PRD": 1, "PRDs": 1, "Catapult": 1, "Synergy": 1, "React": 1, "Shiny": 1 }; // names that only count in capitals ("you excel at" is not Excel)
   var esc_rx = function (n) { return n.replace(/[.*+?^${}()|[\]\\\/]/g, "\\$&"); };
   var SKILL_RX = SKILLS.map(function (s) {
@@ -1576,24 +1579,31 @@ footer .wrap { min-height: 92px; padding-block: 26px; border-top: 1px solid var(
   }
   function resumeDoc() { return me ? (me.resumeText || "") + " " + splitList(me.skills).join(" ") : ""; }
 
-  // Scoring constants, fitted on a sports and a non-sports resume (each job scored with its own), 27 real postings and 15 short summaries against a hand-rated fit for each (see README).
-  var CAL = { simLo: 0.028, simHi: 0.24, rel: 0.4, K: 0.9, p0: 0.15, p1: 6, wSkill: 70, gamma: 1, yrExp: 2.8, floor: 0.22 };
-  var SHORT_MIX = 0.55;
+  // Scoring constants, fitted on a sports and a non-sports resume (only the skills they list; each job scored with its own), 33 real postings and 15 short summaries against a hand-rated fit for each (see README).
+  var CAL = { simLo: 0.03, simHi: 0.23, rel: 0.22, K: 0.95, p0: 0.05, p1: 8, wSkill: 73, gamma: 0.85, yrExp: 2.8, floor: 0.2 };
+  var SHORT_MIX = 0.25;
   // ---------- Two resumes ----------
   // You can keep a second resume (say, one for sports jobs and one for everything else). Each job is scored and
   // tailored with the resume that fits it: the one picked on the job's page, or else by whether the posting is a sports job.
   var SPORTS_WORDS = /\b(?:sports?|athletics|athletes?|baseball|softball|basketball|football|soccer|hockey|lacrosse|volleyball|golf|tennis|rugby|cricket|esports|front office|player (?:development|performance|personnel|tracking|health)|scouting|ballpark|game[- ]day|coaches|coaching staff|sports? (?:science|technology|tech|performance)|performance analysis|TrackMan|Statcast|KinaTrax|Hawk-Eye|Catapult|Hudl|Kinexon|STATSports)\b/gi;
-  var SPORTS_NAMES = /\b(?:MLB|MiLB|NBA|WNBA|NFL|NHL|MLS|NWSL|NCAA|PGA|LPGA|ATP|WTA|NASCAR|UFC|FC|Premier League|Formula 1)\b/g;
+  var SPORTS_NAMES = /\b(?:MLB|MiLB|NBA|WNBA|NFL|NHL|MLS|NWSL|NCAA|PGA|LPGA|ATP|WTA|NASCAR|UFC|FC|Premier League|Formula 1|Diamondbacks|D-backs|Braves|Orioles|Red Sox|Cubs|White Sox|Reds|Guardians|Rockies|Tigers|Astros|Royals|Angels|Dodgers|Marlins|Brewers|Twins|Mets|Yankees|Athletics|Phillies|Pirates|Padres|Giants|Mariners|Cardinals|Rays|Rangers|Blue Jays|Nationals|49ers|Seahawks|Chargers|Rams|Raiders|Patriots|Celtics|Warriors|Lakers|Clippers|Kings|Sounders|Galaxy|Earthquakes|Bay FC|Kraken|Sharks|Bruins|Texans|Colts)\b/g;
   function sportsHits(t) { t = String(t || ""); return (t.match(SPORTS_WORDS) || []).length + (t.match(SPORTS_NAMES) || []).length; }
   // A sports job: the company or title says so, or the posting mentions sports at least three times (twice in a short summary).
   function isSportsJob(o) { return !!o && (sportsHits((o.company || "") + " " + (o.title || "")) > 0 || sportsHits(o.description) >= (String(o.description || "").length < 1000 ? 2 : 3)); }
   var curSlot = "main", homeMe = null;   // while a job's second resume is in use, homeMe keeps the full profile
   function homeProfile() { return curSlot === "main" ? me : homeMe; }
   function hasAlt(p) { p = p || homeProfile(); return !!(p && p.alt && (p.alt.resumeText || p.alt.skills)); }
+  function ruleSlot(o, p) { return (p.altFor === "sports") === isSportsJob(o) ? "alt" : "main"; }
+  // The sports rule picks the resume, unless the other one matches this posting clearly better (8+ points),
+  // so a sports job that names no sport in its summary still gets your sports resume.
+  var SWITCH_GAP = 8;
   function autoSlot(o, p) {
     p = p || homeProfile();
     if (!hasAlt(p) || p.altFor === "manual") return "main";
-    return (p.altFor === "sports") === isSportsJob(o) ? "alt" : "main";
+    var rule = ruleSlot(o, p), other = rule === "alt" ? "main" : "alt";
+    if (!o || !o.description) return rule;
+    var a = runAs(other, p, function () { return scoreCore(o); }), b = runAs(rule, p, function () { return scoreCore(o); });
+    return a && b && a.score >= b.score + SWITCH_GAP ? other : rule;
   }
   function resumeSlot(o, p) {
     p = p || homeProfile();
@@ -1607,8 +1617,8 @@ footer .wrap { min-height: 92px; padding-block: 26px; border-top: 1px solid var(
     return (slot === "alt") === (f === "sports") ? "Sports resume" : "Non-sports resume";
   }
   // Runs fn with `me` set to the profile of the job's resume: same name, years and degree; that resume's text and skills.
-  function withResume(o, fn) {
-    var base = homeProfile(), slot = resumeSlot(o, base);
+  function withResume(o, fn) { var base = homeProfile(); return runAs(resumeSlot(o, base), base, fn); }
+  function runAs(slot, base, fn) {
     if (slot === curSlot) return fn();
     var saved = me, prevSlot = curSlot, prevHome = homeMe;
     homeMe = base; curSlot = slot;
@@ -2298,7 +2308,7 @@ footer .wrap { min-height: 92px; padding-block: 26px; border-top: 1px solid var(
     var tab = function (k, l) { return '<a href="#job/' + esc(o.id) + "/" + k + '"' + (k === sub ? ' aria-current="page"' : "") + ">" + l + "</a>"; };
     h += '<nav class="seg" aria-label="Job sections">' + tab("score", "Match score") + tab("tailor", "Tailor my resume") + tab("details", "Details & notes") + "</nav>";
     if (hasAlt()) {
-      var auto = autoSlot(o), cur = resumeSlot(o), why = isSportsJob(o) ? "it looks like a sports job" : "it doesn't look like a sports job";
+      var auto = autoSlot(o), cur = resumeSlot(o), why = auto !== ruleSlot(o, homeProfile()) ? "it matches this posting clearly better" : isSportsJob(o) ? "it looks like a sports job" : "it doesn't look like a sports job";
       h += '<div class="resume-pick"><label>Resume for this job <select data-resume="' + esc(o.id) + '">' +
         '<option value=""' + (o.resume ? "" : " selected") + ">Automatic: " + esc(resumeLabel(auto)) + "</option>" +
         ["main", "alt"].map(function (k) { return '<option value="' + k + '"' + (o.resume === k ? " selected" : "") + ">" + esc(resumeLabel(k)) + "</option>"; }).join("") +
